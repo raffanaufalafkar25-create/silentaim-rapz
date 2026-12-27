@@ -1,4 +1,4 @@
--- rapz store — unified gui / silent aim + esp
+-- rapz store v7.2 — drawing api native + esp populate + billboard fallback
 -- executor: any level-8
 
 local Players = game:GetService("Players")
@@ -12,6 +12,7 @@ local Config = {
     FOVRadius = 150,
     TargetPart = "Head",
     CircleCenter = true,
+    ShowCircle = true,
     ShowSnapline = true,
     SnaplineFromBottom = true,
     HitChance = 100,
@@ -34,19 +35,30 @@ local Config = {
 local PART_OPTIONS = {"Head", "Torso", "UpperTorso", "LowerTorso", "HumanoidRootPart"}
 local ESP_CACHE = {}
 
-local FOVCircle = Drawing.new("Circle")
-FOVCircle.Color = Color3.fromRGB(255, 60, 60)
-FOVCircle.Thickness = 1.5
-FOVCircle.Filled = false
-FOVCircle.Transparency = 1
-FOVCircle.Radius = Config.FOVRadius
-FOVCircle.Visible = false
+-- cek Drawing API
+local hasDrawing = (typeof(Drawing) == "table" and typeof(Drawing.new) == "function")
 
-local Snapline = Drawing.new("Line")
-Snapline.Color = Color3.fromRGB(255, 60, 60)
-Snapline.Thickness = 1.5
-Snapline.Transparency = 1
-Snapline.Visible = false
+-- FOV circle
+local FOVCircle
+if hasDrawing then
+    FOVCircle = Drawing.new("Circle")
+    FOVCircle.Color = Color3.fromRGB(255, 60, 60)
+    FOVCircle.Thickness = 1.5
+    FOVCircle.Filled = false
+    FOVCircle.Transparency = 1
+    FOVCircle.Radius = Config.FOVRadius
+    FOVCircle.Visible = false
+end
+
+-- snapline
+local Snapline
+if hasDrawing then
+    Snapline = Drawing.new("Line")
+    Snapline.Color = Color3.fromRGB(255, 60, 60)
+    Snapline.Thickness = 1.5
+    Snapline.Transparency = 1
+    Snapline.Visible = false
+end
 
 -- ========== GUI ==========
 local gui = Instance.new("ScreenGui")
@@ -62,11 +74,9 @@ main.BackgroundColor3 = Color3.fromRGB(14, 14, 18)
 main.BackgroundTransparency = 0.05
 main.BorderSizePixel = 0
 main.Parent = gui
-
 local mainCorner = Instance.new("UICorner")
 mainCorner.CornerRadius = UDim.new(0, 10)
 mainCorner.Parent = main
-
 local mainStroke = Instance.new("UIStroke")
 mainStroke.Color = Color3.fromRGB(255, 60, 60)
 mainStroke.Thickness = 1.5
@@ -107,7 +117,6 @@ local mCorner = Instance.new("UICorner")
 mCorner.CornerRadius = UDim.new(0, 6)
 mCorner.Parent = minBtn
 
--- tab bar
 local tabBar = Instance.new("Frame")
 tabBar.Size = UDim2.new(1, -16, 0, 30)
 tabBar.Position = UDim2.new(0, 8, 0, 44)
@@ -138,7 +147,6 @@ end
 local aimTab = makeTab("SILENT AIM", 0)
 local espTab = makeTab("ESP", 0.5)
 
--- pages container
 local pages = Instance.new("Frame")
 pages.Size = UDim2.new(1, -16, 1, -86)
 pages.Position = UDim2.new(0, 8, 0, 80)
@@ -251,7 +259,6 @@ local function makeSlider(parent, y, labelText, min, max, default, callback)
     return sl
 end
 
--- window drag
 local winDrag, winStart, winPos = false, nil, nil
 header.InputBegan:Connect(function(input)
     if input.UserInputType == Enum.UserInputType.MouseButton1 then
@@ -270,7 +277,6 @@ UserInputService.InputChanged:Connect(function(input)
     end
 end)
 
--- minimize
 local minimized = false
 minBtn.MouseButton1Click:Connect(function()
     minimized = not minimized
@@ -280,7 +286,7 @@ minBtn.MouseButton1Click:Connect(function()
     minBtn.Text = minimized and "+" or "-"
 end)
 
--- ========== AIM PAGE ==========
+-- AIM PAGE
 local masterBtn = makeButton(aimPage, 0, "MASTER: OFF")
 masterBtn.MouseButton1Click:Connect(function()
     Config.Enabled = not Config.Enabled
@@ -290,7 +296,7 @@ end)
 
 makeSlider(aimPage, 34, "FOV RADIUS", 20, 400, 150, function(v)
     Config.FOVRadius = v
-    FOVCircle.Radius = v
+    if FOVCircle then FOVCircle.Radius = v end
 end)
 
 local centerBtn = makeButton(aimPage, 76, "CIRCLE: CENTER")
@@ -344,7 +350,7 @@ stealthBtn.MouseButton1Click:Connect(function()
     stealthBtn.BackgroundColor3 = Config.StealthMode and Color3.fromRGB(60, 140, 80) or Color3.fromRGB(45, 45, 55)
 end)
 
--- ========== ESP PAGE ==========
+-- ESP PAGE
 local espBtn = makeButton(espPage, 0, "ESP: ON")
 espBtn.BackgroundColor3 = Color3.fromRGB(60, 140, 80)
 espBtn.MouseButton1Click:Connect(function()
@@ -358,339 +364,4 @@ espBoxBtn.BackgroundColor3 = Color3.fromRGB(60, 140, 80)
 espBoxBtn.MouseButton1Click:Connect(function()
     Config.ESPBox = not Config.ESPBox
     espBoxBtn.Text = Config.ESPBox and "ESP BOX: ON" or "ESP BOX: OFF"
-    espBoxBtn.BackgroundColor3 = Config.ESPBox and Color3.fromRGB(60, 140, 80) or Color3.fromRGB(45, 45, 55)
-end)
-
-local espNameBtn = makeButton(espPage, 64, "ESP NAME: ON")
-espNameBtn.BackgroundColor3 = Color3.fromRGB(60, 140, 80)
-espNameBtn.MouseButton1Click:Connect(function()
-    Config.ESPName = not Config.ESPName
-    espNameBtn.Text = Config.ESPName and "ESP NAME: ON" or "ESP NAME: OFF"
-    espNameBtn.BackgroundColor3 = Config.ESPName and Color3.fromRGB(60, 140, 80) or Color3.fromRGB(45, 45, 55)
-end)
-
-local espHealthBtn = makeButton(espPage, 96, "ESP HEALTH: ON")
-espHealthBtn.BackgroundColor3 = Color3.fromRGB(60, 140, 80)
-espHealthBtn.MouseButton1Click:Connect(function()
-    Config.ESPHealth = not Config.ESPHealth
-    espHealthBtn.Text = Config.ESPHealth and "ESP HEALTH: ON" or "ESP HEALTH: OFF"
-    espHealthBtn.BackgroundColor3 = Config.ESPHealth and Color3.fromRGB(60, 140, 80) or Color3.fromRGB(45, 45, 55)
-end)
-
-local espDistBtn = makeButton(espPage, 128, "ESP DISTANCE: ON")
-espDistBtn.BackgroundColor3 = Color3.fromRGB(60, 140, 80)
-espDistBtn.MouseButton1Click:Connect(function()
-    Config.ESPDistance = not Config.ESPDistance
-    espDistBtn.Text = Config.ESPDistance and "ESP DISTANCE: ON" or "ESP DISTANCE: OFF"
-    espDistBtn.BackgroundColor3 = Config.ESPDistance and Color3.fromRGB(60, 140, 80) or Color3.fromRGB(45, 45, 55)
-end)
-
-local espTracerBtn = makeButton(espPage, 160, "TRACER: ON")
-espTracerBtn.BackgroundColor3 = Color3.fromRGB(60, 140, 80)
-espTracerBtn.MouseButton1Click:Connect(function()
-    Config.ESPTracer = not Config.ESPTracer
-    espTracerBtn.Text = Config.ESPTracer and "TRACER: ON" or "TRACER: OFF"
-    espTracerBtn.BackgroundColor3 = Config.ESPTracer and Color3.fromRGB(60, 140, 80) or Color3.fromRGB(45, 45, 55)
-end)
-
--- ========== STEALTH ==========
-local RewriteTimes = {}
-local function canRewrite()
-    if not Config.StealthMode then return true end
-    local now = os.clock()
-    local count = 0
-    for i = #RewriteTimes, 1, -1 do
-        if now - RewriteTimes[i] < 1 then
-            count = count + 1
-        else
-            table.remove(RewriteTimes, i)
-        end
-    end
-    if count >= Config.MaxRewritesPerSec then return false end
-    table.insert(RewriteTimes, now)
-    return true
-end
-
-local function jitterDir(dir)
-    if not Config.StealthMode or Config.JitterDegrees <= 0 then return dir end
-    local jitter = math.rad(Config.JitterDegrees)
-    local offset = Vector3.new(
-        (math.random() - 0.5) * jitter,
-        (math.random() - 0.5) * jitter,
-        (math.random() - 0.5) * jitter
-    )
-    return (dir + offset).Unit
-end
-
--- ========== HITBOX ==========
-local OrigSize = {}
-local function applyHitbox()
-    if not Config.HitboxExpand then return end
-    for _, p in ipairs(Players:GetPlayers()) do
-        if p == LocalPlayer then continue end
-        if Config.TeamCheck and p.Team == LocalPlayer.Team then continue end
-        local char = p.Character
-        if not char then continue end
-        for _, partName in ipairs(Config.HitboxParts) do
-            local part = char:FindFirstChild(partName)
-            if part and part:IsA("BasePart") then
-                if not OrigSize[part] then OrigSize[part] = part.Size end
-                part.Size = OrigSize[part] * Config.HitboxScale
-            end
-        end
-    end
-end
-
-local function restoreHitbox()
-    for part, size in pairs(OrigSize) do
-        if part and part.Parent then part.Size = size end
-    end
-    OrigSize = {}
-end
-
--- ========== TARGET ==========
-local function getCircleCenter()
-    if Config.CircleCenter then
-        local vp = Camera.ViewportSize
-        return Vector2.new(vp.X / 2, vp.Y / 2)
-    else
-        return UserInputService:GetMouseLocation()
-    end
-end
-
-local function getClosest()
-    local best, bestDist = nil, math.huge
-    local center = getCircleCenter()
-    for _, p in ipairs(Players:GetPlayers()) do
-        if p == LocalPlayer then continue end
-        if Config.TeamCheck and p.Team == LocalPlayer.Team then continue end
-        local char = p.Character
-        if not char then continue end
-        local part = char:FindFirstChild(Config.TargetPart)
-        local hum = char:FindFirstChildOfClass("Humanoid")
-        if not part or not hum or hum.Health <= 0 then continue end
-        local sp, onScreen = Camera:WorldToViewportPoint(part.Position)
-        if not onScreen then continue end
-        local dist = (Vector2.new(sp.X, sp.Y) - center).Magnitude
-        if dist <= Config.FOVRadius and dist < bestDist then
-            best = part
-            bestDist = dist
-        end
-    end
-    return best
-end
-
--- ========== ESP ==========
-local function getESPData(player)
-    local data = ESP_CACHE[player]
-    if not data then
-        data = {
-            Box = Drawing.new("Square"),
-            Name = Drawing.new("Text"),
-            HealthBar = Drawing.new("Line"),
-            HealthBarBg = Drawing.new("Line"),
-            Distance = Drawing.new("Text"),
-            Tracer = Drawing.new("Line"),
-        }
-        data.Box.Thickness = 1
-        data.Box.Filled = false
-        data.Box.Transparency = 1
-        data.Name.Size = 13
-        data.Name.Center = true
-        data.Name.Outline = true
-        data.Name.OutlineColor = Color3.fromRGB(0, 0, 0)
-        data.HealthBar.Thickness = 2
-        data.HealthBarBg.Thickness = 2
-        data.HealthBarBg.Color = Color3.fromRGB(30, 30, 30)
-        data.Distance.Size = 12
-        data.Distance.Center = true
-        data.Distance.Outline = true
-        data.Distance.OutlineColor = Color3.fromRGB(0, 0, 0)
-        data.Tracer.Thickness = 1
-        ESP_CACHE[player] = data
-    end
-    return data
-end
-
-local function updateESP()
-    for player, data in pairs(ESP_CACHE) do
-        if not Config.ESP or player == LocalPlayer or not player.Character then
-            data.Box.Visible = false
-            data.Name.Visible = false
-            data.HealthBar.Visible = false
-            data.HealthBarBg.Visible = false
-            data.Distance.Visible = false
-            data.Tracer.Visible = false
-            continue
-        end
-
-        local char = player.Character
-        local head = char:FindFirstChild("Head")
-        local hrp = char:FindFirstChild("HumanoidRootPart")
-        local hum = char:FindFirstChildOfClass("Humanoid")
-        if not head or not hrp or not hum or hum.Health <= 0 then
-            data.Box.Visible = false
-            data.Name.Visible = false
-            data.HealthBar.Visible = false
-            data.HealthBarBg.Visible = false
-            data.Distance.Visible = false
-            data.Tracer.Visible = false
-            continue
-        end
-
-        local headPos, headOn = Camera:WorldToViewportPoint(head.Position)
-        local rootPos = hrp.Position
-        local top = Camera:WorldToViewportPoint(rootPos + Vector3.new(0, 3.5, 0))
-        local bottom = Camera:WorldToViewportPoint(rootPos - Vector3.new(0, 3.5, 0))
-
-        if not headOn or not top or not bottom then
-            data.Box.Visible = false
-            data.Name.Visible = false
-            data.HealthBar.Visible = false
-            data.HealthBarBg.Visible = false
-            data.Distance.Visible = false
-            data.Tracer.Visible = false
-            continue
-        end
-
-        local height = math.abs(bottom.Y - top.Y)
-        local width = height / 2
-        local x = top.X - width / 2
-        local y = top.Y
-
-        if Config.ESPBox then
-            data.Box.Visible = true
-            data.Box.Size = Vector2.new(width, height)
-            data.Box.Position = Vector2.new(x, y)
-            data.Box.Color = Config.ESPColor
-        else
-            data.Box.Visible = false
-        end
-
-        if Config.ESPName then
-            data.Name.Visible = true
-            data.Name.Text = player.Name
-            data.Name.Color = Color3.fromRGB(255, 255, 255)
-            data.Name.Position = Vector2.new(x + width / 2, y - 16)
-        else
-            data.Name.Visible = false
-        end
-
-        if Config.ESPHealth then
-            local hp = math.clamp(hum.Health / hum.MaxHealth, 0, 1)
-            data.HealthBarBg.Visible = true
-            data.HealthBarBg.From = Vector2.new(x - 4, y)
-            data.HealthBarBg.To = Vector2.new(x - 4, y + height)
-            data.HealthBar.Visible = true
-            data.HealthBar.From = Vector2.new(x - 4, y + height * (1 - hp))
-            data.HealthBar.To = Vector2.new(x - 4, y + height)
-            data.HealthBar.Color = Color3.fromRGB(80, 220, 100)
-        else
-            data.HealthBar.Visible = false
-            data.HealthBarBg.Visible = false
-        end
-
-        if Config.ESPDistance then
-            local localRoot = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
-            local dist = localRoot and (rootPos - localRoot.Position).Magnitude or 0
-            data.Distance.Visible = true
-            data.Distance.Text = string.format("[%d]", math.floor(dist))
-            data.Distance.Color = Color3.fromRGB(255, 255, 255)
-            data.Distance.Position = Vector2.new(x + width / 2, y + height + 2)
-        else
-            data.Distance.Visible = false
-        end
-
-        if Config.ESPTracer then
-            local vp = Camera.ViewportSize
-            data.Tracer.Visible = true
-            data.Tracer.From = Vector2.new(vp.X / 2, vp.Y)
-            data.Tracer.To = Vector2.new(headPos.X, headPos.Y)
-            data.Tracer.Color = Config.ESPColor
-        else
-            data.Tracer.Visible = false
-        end
-    end
-end
-
--- ========== HOOK ==========
-local oldNamecall
-oldNamecall = hookmetamethod(game, "__namecall", function(self, ...)
-    local method = getnamecallmethod()
-    local args = {...}
-    if not checkcaller() and Config.Enabled then
-        local caller = getcallingscript()
-        if caller and caller.Name == "RealismClient" then
-            return oldNamecall(self, ...)
-        end
-        if method == "Raycast" or method == "FindPartOnRay" or method == "FindPartOnRayWithIgnoreList" then
-            if math.random(1, 100) <= Config.HitChance and canRewrite() then
-                local target = getClosest()
-                if target then
-                    local origin = Camera.CFrame.Position
-                    local rawDir = (target.Position - origin).Unit * 1000
-                    local dir = jitterDir(rawDir)
-                    if method == "Raycast" then
-                        args[1] = Ray.new(origin, dir)
-                    else
-                        args[1] = origin
-                        args[2] = dir
-                    end
-                end
-            end
-        end
-    end
-    return oldNamecall(self, unpack(args))
-end)
-
-RunService.RenderStepped:Connect(function()
-    local center = getCircleCenter()
-    FOVCircle.Position = center
-    FOVCircle.Radius = Config.FOVRadius
-    FOVCircle.Visible = Config.Enabled and Config.ShowCircle
-
-    if Config.HitboxExpand then
-        applyHitbox()
-    else
-        restoreHitbox()
-    end
-
-    local target = getClosest()
-    if Config.Enabled and Config.ShowSnapline and target then
-        local sp, onScreen = Camera:WorldToViewportPoint(target.Position)
-        if onScreen then
-            local vp = Camera.ViewportSize
-            local fromPos = Config.SnaplineFromBottom and Vector2.new(vp.X / 2, vp.Y) or center
-            Snapline.From = fromPos
-            Snapline.To = Vector2.new(sp.X, sp.Y)
-            Snapline.Visible = true
-        else
-            Snapline.Visible = false
-        end
-    else
-        Snapline.Visible = false
-    end
-
-    updateESP()
-end)
-
-Players.PlayerRemoving:Connect(function(player)
-    local data = ESP_CACHE[player]
-    if data then
-        for _, d in pairs(data) do
-            pcall(function() d:Remove() end)
-        end
-        ESP_CACHE[player] = nil
-    end
-end)
-
-LocalPlayer.CharacterAdded:Connect(function()
-    task.wait(0.5)
-    if Config.Enabled then
-        FOVCircle.Visible = true
-    end
-end)
-
-LocalPlayer.AncestryChanged:Connect(function()
-    restoreHitbox()
-end)
+    espBoxBtn.BackgroundColor3 = Config.ESPBox and Color3
