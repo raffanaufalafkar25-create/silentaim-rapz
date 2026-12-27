@@ -1,4 +1,4 @@
--- rapz store — fov circle ikut cursor
+-- rapz store v8 — screen-space esp + aim force fix
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
@@ -9,11 +9,12 @@ local Config = {
     Enabled = false,
     FOVRadius = 150,
     TargetPart = "Head",
-    ShowSnapline = true,
     TeamCheck = true,
     HitboxExpand = false,
     HitboxScale = 2.0,
+    HitboxParts = {"Head", "Torso", "UpperTorso", "LowerTorso", "HumanoidRootPart"},
     ESP = true,
+    ESPBox = true,
     ESPName = true,
     ESPHealth = true,
     ESPDistance = true,
@@ -22,7 +23,6 @@ local Config = {
 
 local PART_OPTIONS = {"Head", "Torso", "UpperTorso", "LowerTorso", "HumanoidRootPart"}
 local ESP_CACHE = {}
-local ESP_HIGHLIGHTS = {}
 
 -- ========== GUI ==========
 if _G.RapzGui and _G.RapzGui.Parent then _G.RapzGui:Destroy() end
@@ -31,6 +31,7 @@ gui.Name = "RapzStoreGui"
 gui.ResetOnSpawn = false
 gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 gui.IgnoreGuiInset = true
+gui.DisplayOrder = 999
 gui.Parent = LocalPlayer:WaitForChild("PlayerGui")
 _G.RapzGui = gui
 
@@ -251,11 +252,10 @@ minBtn.MouseButton1Click:Connect(function()
     minBtn.Text = minimized and "+" or "-"
 end)
 
--- ========== FOV CIRCLE (NGIKUT CURSOR) ==========
+-- ========== FOV CIRCLE (CURSOR) ==========
 local fovFrame = Instance.new("Frame")
 fovFrame.Size = UDim2.new(0, Config.FOVRadius * 2, 0, Config.FOVRadius * 2)
 fovFrame.AnchorPoint = Vector2.new(0.5, 0.5)
-fovFrame.Position = UDim2.new(0, 0, 0, 0)
 fovFrame.BackgroundTransparency = 1
 fovFrame.BorderSizePixel = 0
 fovFrame.Visible = false
@@ -290,15 +290,7 @@ partBtn.MouseButton1Click:Connect(function()
     partBtn.Text = "TARGET: " .. string.upper(Config.TargetPart)
 end)
 
-local snapBtn = makeButton(aimPage, 106, "SNAPLINE: ON")
-snapBtn.BackgroundColor3 = Color3.fromRGB(60, 140, 80)
-snapBtn.MouseButton1Click:Connect(function()
-    Config.ShowSnapline = not Config.ShowSnapline
-    snapBtn.Text = Config.ShowSnapline and "SNAPLINE: ON" or "SNAPLINE: OFF"
-    snapBtn.BackgroundColor3 = Config.ShowSnapline and Color3.fromRGB(60, 140, 80) or Color3.fromRGB(45, 45, 55)
-end)
-
-local teamBtn = makeButton(aimPage, 136, "TEAM CHECK: ON")
+local teamBtn = makeButton(aimPage, 106, "TEAM CHECK: ON")
 teamBtn.BackgroundColor3 = Color3.fromRGB(60, 140, 80)
 teamBtn.MouseButton1Click:Connect(function()
     Config.TeamCheck = not Config.TeamCheck
@@ -306,14 +298,14 @@ teamBtn.MouseButton1Click:Connect(function()
     teamBtn.BackgroundColor3 = Config.TeamCheck and Color3.fromRGB(60, 140, 80) or Color3.fromRGB(45, 45, 55)
 end)
 
-local hbBtn = makeButton(aimPage, 166, "HITBOX: OFF")
+local hbBtn = makeButton(aimPage, 136, "HITBOX: OFF")
 hbBtn.MouseButton1Click:Connect(function()
     Config.HitboxExpand = not Config.HitboxExpand
     hbBtn.Text = Config.HitboxExpand and "HITBOX: ON" or "HITBOX: OFF"
     hbBtn.BackgroundColor3 = Config.HitboxExpand and Color3.fromRGB(60, 140, 80) or Color3.fromRGB(45, 45, 55)
 end)
 
-makeSlider(aimPage, 196, "HITBOX SCALE", 1, 4, 2, function(v)
+makeSlider(aimPage, 166, "HITBOX SCALE", 1, 4, 2, function(v)
     Config.HitboxScale = v
 end)
 
@@ -326,7 +318,15 @@ espBtn.MouseButton1Click:Connect(function()
     espBtn.BackgroundColor3 = Config.ESP and Color3.fromRGB(60, 140, 80) or Color3.fromRGB(45, 45, 55)
 end)
 
-local espNameBtn = makeButton(espPage, 32, "ESP NAME: ON")
+local espBoxBtn = makeButton(espPage, 32, "ESP BOX: ON")
+espBoxBtn.BackgroundColor3 = Color3.fromRGB(60, 140, 80)
+espBoxBtn.MouseButton1Click:Connect(function()
+    Config.ESPBox = not Config.ESPBox
+    espBoxBtn.Text = Config.ESPBox and "ESP BOX: ON" or "ESP BOX: OFF"
+    espBoxBtn.BackgroundColor3 = Config.ESPBox and Color3.fromRGB(60, 140, 80) or Color3.fromRGB(45, 45, 55)
+end)
+
+local espNameBtn = makeButton(espPage, 64, "ESP NAME: ON")
 espNameBtn.BackgroundColor3 = Color3.fromRGB(60, 140, 80)
 espNameBtn.MouseButton1Click:Connect(function()
     Config.ESPName = not Config.ESPName
@@ -334,7 +334,7 @@ espNameBtn.MouseButton1Click:Connect(function()
     espNameBtn.BackgroundColor3 = Config.ESPName and Color3.fromRGB(60, 140, 80) or Color3.fromRGB(45, 45, 55)
 end)
 
-local espHealthBtn = makeButton(espPage, 64, "ESP HEALTH: ON")
+local espHealthBtn = makeButton(espPage, 96, "ESP HEALTH: ON")
 espHealthBtn.BackgroundColor3 = Color3.fromRGB(60, 140, 80)
 espHealthBtn.MouseButton1Click:Connect(function()
     Config.ESPHealth = not Config.ESPHealth
@@ -342,7 +342,7 @@ espHealthBtn.MouseButton1Click:Connect(function()
     espHealthBtn.BackgroundColor3 = Config.ESPHealth and Color3.fromRGB(60, 140, 80) or Color3.fromRGB(45, 45, 55)
 end)
 
-local espDistBtn = makeButton(espPage, 96, "ESP DISTANCE: ON")
+local espDistBtn = makeButton(espPage, 128, "ESP DISTANCE: ON")
 espDistBtn.BackgroundColor3 = Color3.fromRGB(60, 140, 80)
 espDistBtn.MouseButton1Click:Connect(function()
     Config.ESPDistance = not Config.ESPDistance
@@ -350,125 +350,146 @@ espDistBtn.MouseButton1Click:Connect(function()
     espDistBtn.BackgroundColor3 = Config.ESPDistance and Color3.fromRGB(60, 140, 80) or Color3.fromRGB(45, 45, 55)
 end)
 
--- ========== ESP BILLBOARD ==========
+-- ========== ESP SCREEN-SPACE (FORCE RENDER) ==========
+local espGui = Instance.new("ScreenGui")
+espGui.Name = "RapzEspGui"
+espGui.ResetOnSpawn = false
+espGui.IgnoreGuiInset = true
+espGui.DisplayOrder = 998
+espGui.Parent = gui
+
 local function createESP(player)
     if ESP_CACHE[player] then return ESP_CACHE[player] end
     local d = {}
-    local bg = Instance.new("BillboardGui")
-    bg.Name = "RapzESP_" .. player.Name
-    bg.Size = UDim2.new(0, 120, 0, 60)
-    bg.StudsOffset = Vector3.new(0, 3.2, 0)
-    bg.AlwaysOnTop = true
-    bg.Enabled = false
-    bg.Parent = player.Character or player.CharacterAdded:Wait()
+    d.Box = Instance.new("Frame")
+    d.Box.BackgroundTransparency = 1
+    d.Box.BorderSizePixel = 0
+    d.Box.Visible = false
+    d.Box.Parent = espGui
+    local bs = Instance.new("UIStroke")
+    bs.Color = Config.ESPColor
+    bs.Thickness = 1.5
+    bs.Parent = d.Box
 
-    local nameLbl = Instance.new("TextLabel")
-    nameLbl.Size = UDim2.new(1, 0, 0, 16)
-    nameLbl.Position = UDim2.new(0, 0, 0, 0)
-    nameLbl.BackgroundTransparency = 1
-    nameLbl.Text = player.Name
-    nameLbl.TextColor3 = Color3.fromRGB(255, 255, 255)
-    nameLbl.TextStrokeTransparency = 0
-    nameLbl.Font = Enum.Font.GothamBold
-    nameLbl.TextSize = 12
-    nameLbl.Parent = bg
+    d.Name = Instance.new("TextLabel")
+    d.Name.BackgroundTransparency = 1
+    d.Name.Text = player.Name
+    d.Name.TextColor3 = Color3.fromRGB(255, 255, 255)
+    d.Name.TextStrokeTransparency = 0
+    d.Name.Font = Enum.Font.GothamBold
+    d.Name.TextSize = 12
+    d.Name.Visible = false
+    d.Name.Parent = espGui
 
-    local hpBg = Instance.new("Frame")
-    hpBg.Size = UDim2.new(0.8, 0, 0, 6)
-    hpBg.Position = UDim2.new(0.1, 0, 0, 18)
-    hpBg.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
-    hpBg.BorderSizePixel = 0
-    hpBg.Parent = bg
+    d.HpBg = Instance.new("Frame")
+    d.HpBg.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
+    d.HpBg.BorderSizePixel = 0
+    d.HpBg.Visible = false
+    d.HpBg.Parent = espGui
 
-    local hpFill = Instance.new("Frame")
-    hpFill.Size = UDim2.new(1, 0, 1, 0)
-    hpFill.BackgroundColor3 = Color3.fromRGB(80, 220, 100)
-    hpFill.BorderSizePixel = 0
-    hpFill.Parent = hpBg
+    d.HpFill = Instance.new("Frame")
+    d.HpFill.BackgroundColor3 = Color3.fromRGB(80, 220, 100)
+    d.HpFill.BorderSizePixel = 0
+    d.HpFill.Size = UDim2.new(1, 0, 1, 0)
+    d.HpFill.Parent = d.HpBg
 
-    local distLbl = Instance.new("TextLabel")
-    distLbl.Size = UDim2.new(1, 0, 0, 14)
-    distLbl.Position = UDim2.new(0, 0, 0, 26)
-    distLbl.BackgroundTransparency = 1
-    distLbl.Text = ""
-    distLbl.TextColor3 = Color3.fromRGB(220, 220, 220)
-    distLbl.TextStrokeTransparency = 0
-    distLbl.Font = Enum.Font.Gotham
-    distLbl.TextSize = 10
-    distLbl.Parent = bg
+    d.Dist = Instance.new("TextLabel")
+    d.Dist.BackgroundTransparency = 1
+    d.Dist.TextColor3 = Color3.fromRGB(230, 230, 230)
+    d.Dist.TextStrokeTransparency = 0
+    d.Dist.Font = Enum.Font.Gotham
+    d.Dist.TextSize = 11
+    d.Dist.Visible = false
+    d.Dist.Parent = espGui
 
-    d.Bg = bg
-    d.NameLbl = nameLbl
-    d.HpFill = hpFill
-    d.DistLbl = distLbl
     ESP_CACHE[player] = d
     return d
 end
 
-local function applyHighlight(player)
-    if ESP_HIGHLIGHTS[player] then return ESP_HIGHLIGHTS[player] end
-    local char = player.Character
-    if not char then return nil end
-    local hl = Instance.new("Highlight")
-    hl.Name = "RapzHL"
-    hl.FillColor = Config.ESPColor
-    hl.FillTransparency = 0.5
-    hl.OutlineColor = Config.ESPColor
-    hl.OutlineTransparency = 0
-    hl.Adornee = char
-    hl.Enabled = false
-    hl.Parent = char
-    ESP_HIGHLIGHTS[player] = hl
-    return hl
+local function hideESP(d)
+    d.Box.Visible = false
+    d.Name.Visible = false
+    d.HpBg.Visible = false
+    d.Dist.Visible = false
 end
 
 local function updateESP()
     if not Config.ESP then
-        for _, d in pairs(ESP_CACHE) do
-            if d.Bg then d.Bg.Enabled = false end
-        end
-        for _, hl in pairs(ESP_HIGHLIGHTS) do
-            hl.Enabled = false
-        end
+        for _, d in pairs(ESP_CACHE) do hideESP(d) end
         return
     end
 
     for _, p in ipairs(Players:GetPlayers()) do
-        if p ~= LocalPlayer then
-            createESP(p)
-            applyHighlight(p)
-        end
+        if p ~= LocalPlayer then createESP(p) end
     end
 
     for player, d in pairs(ESP_CACHE) do
-        if player == LocalPlayer or not player.Character or not d.Bg or not d.Bg.Parent then
-            if d.Bg then d.Bg.Enabled = false end
+        if player == LocalPlayer or not player.Character then
+            hideESP(d)
             continue
         end
-        local hum = player.Character:FindFirstChildOfClass("Humanoid")
-        if not hum or hum.Health <= 0 then
-            d.Bg.Enabled = false
-            if ESP_HIGHLIGHTS[player] then ESP_HIGHLIGHTS[player].Enabled = false end
+        local char = player.Character
+        local head = char:FindFirstChild("Head")
+        local hrp = char:FindFirstChild("HumanoidRootPart") or char:FindFirstChild("Torso") or char:FindFirstChild("UpperTorso")
+        local hum = char:FindFirstChildOfClass("Humanoid")
+        if not head or not hrp or not hum or hum.Health <= 0 then
+            hideESP(d)
             continue
         end
 
-        d.Bg.Enabled = true
-        d.NameLbl.Visible = Config.ESPName
-        d.HpFill.Size = UDim2.new(math.clamp(hum.Health / hum.MaxHealth, 0, 1), 0, 1, 0)
-        d.HpFill.Parent.Visible = Config.ESPHealth
-        d.DistLbl.Visible = Config.ESPDistance
+        local headPos, headOn = Camera:WorldToViewportPoint(head.Position)
+        local rootPos = hrp.Position
+        local top, topOn = Camera:WorldToViewportPoint(rootPos + Vector3.new(0, 3.0, 0))
+        local bottom, botOn = Camera:WorldToViewportPoint(rootPos - Vector3.new(0, 3.0, 0))
+        if not headOn or not topOn or not botOn then
+            hideESP(d)
+            continue
+        end
+
+        local height = math.abs(bottom.Y - top.Y)
+        local width = height / 2
+        local x = top.X - width / 2
+        local y = top.Y
+
+        if Config.ESPBox then
+            d.Box.Visible = true
+            d.Box.Position = UDim2.new(0, x, 0, y)
+            d.Box.Size = UDim2.new(0, width, 0, height)
+        else
+            d.Box.Visible = false
+        end
+
+        if Config.ESPName then
+            d.Name.Visible = true
+            d.Name.Text = player.Name
+            d.Name.Position = UDim2.new(0, x - 20, 0, y - 18)
+            d.Name.Size = UDim2.new(0, width + 40, 0, 16)
+            d.Name.TextXAlignment = Enum.TextXAlignment.Center
+        else
+            d.Name.Visible = false
+        end
+
+        if Config.ESPHealth then
+            local hp = math.clamp(hum.Health / hum.MaxHealth, 0, 1)
+            d.HpBg.Visible = true
+            d.HpBg.Position = UDim2.new(0, x - 6, 0, y)
+            d.HpBg.Size = UDim2.new(0, 3, 0, height)
+            d.HpFill.Size = UDim2.new(1, 0, hp, 0)
+            d.HpFill.Position = UDim2.new(0, 0, 1 - hp, 0)
+        else
+            d.HpBg.Visible = false
+        end
 
         if Config.ESPDistance then
             local localRoot = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
-            local targetRoot = player.Character:FindFirstChild("HumanoidRootPart")
-            if localRoot and targetRoot then
-                local dist = (targetRoot.Position - localRoot.Position).Magnitude
-                d.DistLbl.Text = string.format("[%d studs]", math.floor(dist))
-            end
-        end
-
-        if ESP_HIGHLIGHTS[player] then
-            ESP_HIGHLIGHTS[player].Enabled = true
+            local dist = localRoot and (rootPos - localRoot.Position).Magnitude or 0
+            d.Dist.Visible = true
+            d.Dist.Text = string.format("[%d]", math.floor(dist))
+            d.Dist.Position = UDim2.new(0, x - 20, 0, y + height + 1)
+            d.Dist.Size = UDim2.new(0, width + 40, 0, 14)
+            d.Dist.TextXAlignment = Enum.TextXAlignment.Center
+        else
+            d.Dist.Visible = false
         end
     end
 end
@@ -505,7 +526,7 @@ local function applyHitbox()
         if Config.TeamCheck and p.Team == LocalPlayer.Team then continue end
         local char = p.Character
         if not char then continue end
-        for _, partName in ipairs(Config.HitboxParts or {"Head", "Torso", "HumanoidRootPart"}) do
+        for _, partName in ipairs(Config.HitboxParts) do
             local part = char:FindFirstChild(partName)
             if part and part:IsA("BasePart") then
                 if not OrigSize[part] then OrigSize[part] = part.Size end
@@ -555,28 +576,23 @@ RunService.RenderStepped:Connect(function()
     fovFrame.Visible = Config.Enabled
 
     if Config.HitboxExpand then applyHitbox() else restoreHitbox() end
-    pcall(updateESP)
+    updateESP()
 end)
 
 Players.PlayerRemoving:Connect(function(player)
     local d = ESP_CACHE[player]
-    if d and d.Bg then d.Bg:Destroy() end
-    ESP_CACHE[player] = nil
-    local hl = ESP_HIGHLIGHTS[player]
-    if hl then hl:Destroy() end
-    ESP_HIGHLIGHTS[player] = nil
+    if d then
+        for _, obj in pairs(d) do
+            if typeof(obj) == "Instance" then obj:Destroy() end
+        end
+        ESP_CACHE[player] = nil
+    end
 end)
 
-LocalPlayer.CharacterAdded:Connect(function()
-    task.wait(0.5)
+-- force initial populate
+task.spawn(function()
+    task.wait(1)
     for _, p in ipairs(Players:GetPlayers()) do
-        if p ~= LocalPlayer then
-            local d = ESP_CACHE[p]
-            if d and d.Bg then
-                d.Bg.Parent = p.Character
-            end
-            ESP_HIGHLIGHTS[p] = nil
-            applyHighlight(p)
-        end
+        if p ~= LocalPlayer then createESP(p) end
     end
 end)
